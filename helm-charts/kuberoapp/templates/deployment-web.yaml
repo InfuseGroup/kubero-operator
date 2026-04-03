@@ -120,6 +120,10 @@ spec:
           command: ["./init-web.sh"]
           {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - secretRef:
+                name: {{ include "kuberoapp.fullname" . }}-secrets
+                optional: true
           env:
             - name: PROC_TYPE
               value: web

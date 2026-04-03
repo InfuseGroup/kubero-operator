@@ -1,20 +1,43 @@
-{{- range .Values.cronjobs }}
+{{- range $.Values.cronjobs }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: {{ .name }}
 spec:
   schedule: {{ .schedule | quote }}
+  concurrencyPolicy: {{ .concurrencyPolicy | default "Forbid" }}
+  successfulJobsHistoryLimit: {{ .successfulJobsHistoryLimit | default 3 }}
+  failedJobsHistoryLimit: {{ .failedJobsHistoryLimit | default 3 }}
   jobTemplate:
     spec:
       template:
         spec:
+          {{- if $.Values.imagePullSecrets }}
+          {{- with $.Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- else if eq $.Values.deploymentstrategy "git" }}
+          imagePullSecrets:
+            - name: kubero-pull-secret
+          {{- end }}
           containers:
           - name: {{ .name }}
-            image: {{ .image }}
+            image: {{ .image | default (printf "%s:%s" $.Values.image.repository ($.Values.image.tag | default "latest")) }}
             imagePullPolicy: IfNotPresent
+            {{- if .command }}
             command:
               {{- toYaml .command | nindent 14 }}
-          restartPolicy: {{ .restartPolicy }}
+            {{- end }}
+            envFrom:
+              - secretRef:
+                  name: {{ include "kuberoapp.fullname" $ }}-secrets
+                  optional: true
+            env:
+              {{- range $.Values.envVars }}
+              - name: {{ .name }}
+                value: {{ .value | quote }}
+              {{- end }}
+          restartPolicy: {{ .restartPolicy | default "OnFailure" }}
 ---
 {{- end }}
